@@ -43,6 +43,8 @@ std::set<int32_t> gKnown;               // AllActors slots seen last frame
 std::map<int32_t, int> gFresh;          // new pieces still being watched: frames left to reach the spawn point
 eng::Weak gKnownHandler;
 std::vector<int> gPlaced;
+int gStepDepth = 0;            // a plugin undo step: how deep, and whether it opened the history (see BeginUndoStep)
+bool gStepOpened = false;
 bool gTabCycling = false, gForceRotateContext = false;
 int gRotateMode = kRotateDefault;
 ULONGLONG gLastDetailsSearch = 0;
@@ -406,6 +408,11 @@ void EndSpawnBatch();
 }  // namespace
 
 void Frame() {
+    if (gStepDepth > 0) {
+        hostlog::Warn("editor: a plugin left an undo step open; closed at the next frame");
+        gStepDepth = 1;
+        EndUndoStep();
+    }
     Obj pawn = Pawn();
     gHandler = eng::MakeWeak(pawn ? eng::ReadObj(pawn, "SKGMLEHandler") : nullptr);
     if (Handler()) gLastHandler = gHandler;
@@ -508,7 +515,7 @@ Asked& AskedFor(Obj a) {
 }
 bool SetLocation(int id, const Vec3& location) {
     Obj a = Resolve(id);
-    if (a && gNetworked) {
+    if (a && (gNetworked || gStepDepth > 0)) {
         Asked& asked = AskedFor(a);
         asked.location = location;
         asked.hasLocation = true;
@@ -519,7 +526,7 @@ bool SetLocation(int id, const Vec3& location) {
 
 bool SetRotation(int id, const Rot& rotation) {
     Obj a = Resolve(id);
-    if (a && gNetworked) {
+    if (a && (gNetworked || gStepDepth > 0)) {
         Asked& asked = AskedFor(a);
         asked.rotation = rotation;
         asked.hasRotation = true;
@@ -529,6 +536,36 @@ bool SetRotation(int id, const Rot& rotation) {
 }
 
 bool Undo() { return Handler() && eng::Call(Handler(), "Undo").Invoked(); }
+
+// A plugin change as ONE step of the editor's undo history: everything recorded between BeginUndoStep and
+// EndUndoStep (pieces spawned, prefabs, deletes, moves made with SetLocation / SetRotation / RotatePieces) is one
+// Ctrl+Z. The editor's own operations open their step with BeginHistoryIfNone, so they fold into the open one.
+// Nested calls share the outermost step. A step still open when the next frame starts is closed then.
+
+bool RefusedForJoiner(const char* what);
+bool StepOpen() { return gStepDepth > 0; }
+bool BeginUndoStep(const std::string& description) {
+    if (RefusedForJoiner("an undo step from a plugin")) return false;
+    Obj handler = Handler();
+    if (!handler) return false;
+    if (gStepDepth > 0) {
+        ++gStepDepth;
+        return true;
+    }
+    const eng::Params text = eng::MakeText(description.empty() ? "Plugin change" : description);
+    size_t textSize = 0;
+    const uint8_t* bytes = text.Return(&textSize);
+    eng::Params begin(eng::FunctionOn(handler, "BeginHistoryIfNone"));
+    if (!bytes || !begin.Set("Description", bytes, textSize) || !eng::Invoke(handler, begin)) return false;
+    gStepOpened = begin.ReturnBool();
+    gStepDepth = 1;
+    return true;
+}
+void EndUndoStep() {
+    if (gStepDepth == 0 || --gStepDepth > 0) return;
+    if (gStepOpened && Handler()) eng::Call(Handler(), "EndHistoryIfOpened", uint8_t{1});
+    gStepOpened = false;
+}
 eng::Obj OwnHandler() { return Handler(); }
 uintptr_t UndoOriginalRva(bool redo);
 void SetHistoryRedirect(std::function<bool(bool redo)> redirect) { gHistoryRedirect = std::move(redirect); }
@@ -777,7 +814,8 @@ std::vector<int> SpawnPieces(const std::vector<Spawn>& pieces, bool drop, const 
     const int objectsBefore = eng::NumObjects();
     BeginSpawnBatch();
     eng::Params begin(eng::FunctionOn(handler, "BeginHistory"));
-    const bool opened = text && begin.Set("Description", text, textSize) && eng::Invoke(handler, begin);
+    // (inside a plugin undo step: part of that step, no step of its own)
+    const bool opened = gStepDepth == 0 && text && begin.Set("Description", text, textSize) && eng::Invoke(handler, begin);
     // pieces replaced: deleted the way the editor's Delete key does (Server_Delete), inside the same step
     if (!remove.empty()) {
         std::vector<Obj> gone;

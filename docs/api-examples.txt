@@ -1917,6 +1917,21 @@ int before = Editor::HistoryMoves();
 // ... later
 bool stepped = Editor::HistoryMoves() != before;
 
+== Editor::BeginUndoStep
+Starts one step of the editor's undo history: everything the plugin changes until `Editor::EndUndoStep` (pieces
+spawned, prefabs, deletes, and moves made with `SetLocation`, `SetRotation` or `RotatePieces`) is undone by one
+Ctrl+Z and redone by one Ctrl+Y. Nested calls share the outermost step; a step left open is closed at the next frame.
+False outside the editor. Requires host 0.38.0.
+--
+Editor::BeginUndoStep("Add floor");
+// ... spawn, delete and move pieces
+Editor::EndUndoStep();
+
+== Editor::EndUndoStep
+Ends the step `Editor::BeginUndoStep` started. Requires host 0.38.0.
+--
+Editor::EndUndoStep();
+
 == Editor::DuplicateSelection
 Copies the selected pieces in place and returns the copies, which are left selected.
 --

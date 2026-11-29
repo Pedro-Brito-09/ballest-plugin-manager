@@ -615,6 +615,14 @@ bool EditorUndo() {
     plugins::GameWork work;             // the editor's own work, not the plugin's
     return editor::Undo();
 }
+bool EditorBeginUndoStep(const std::string& description) {
+    plugins::GameWork work;
+    return editor::BeginUndoStep(description);
+}
+void EditorEndUndoStep() {
+    plugins::GameWork work;
+    editor::EndUndoStep();
+}
 bool EditorRedo() {
     plugins::GameWork work;
     return editor::Redo();
@@ -1169,6 +1177,8 @@ void RegisterEditor() {
     Global("bool Undo()", asFUNCTION(EditorUndo));
     Global("bool Redo()", asFUNCTION(EditorRedo));
     Global("int HistoryMoves()", asFUNCTION(editor::HistoryMoves));
+    Global("bool BeginUndoStep(const string &in description = \"\")", asFUNCTION(EditorBeginUndoStep));
+    Global("void EndUndoStep()", asFUNCTION(EditorEndUndoStep));
     Global("array<int>@ SpawnPieces(const array<string>@ classes, const array<double>@ transforms, bool drop = false)",
            asFUNCTION(EditorSpawnPieces));
     Global("array<int>@ ReplacePieces(const array<int>@ remove, const array<string>@ classes, const array<double>@ transforms, "

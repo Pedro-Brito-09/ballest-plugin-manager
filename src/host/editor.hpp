@@ -54,6 +54,9 @@ struct Spawn {
 std::vector<int> SpawnPieces(const std::vector<Spawn>& pieces, bool drop, const std::vector<int>& remove = {});
 // The editor's own undo and redo (its handler's, as Ctrl+Z and Ctrl+Y do); false outside the editor.
 bool Undo();
+bool BeginUndoStep(const std::string& description);
+void EndUndoStep();
+bool StepOpen();
 int HistoryMoves();
 // While set, every undo and redo the editor runs (Ctrl+Z / Ctrl+Y, its buttons, a plugin) is first offered to it;
 // when it returns true the editor's own step is skipped (Create Together sends a joiner's steps to the host).
