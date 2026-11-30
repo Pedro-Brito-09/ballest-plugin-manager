@@ -741,15 +741,27 @@ bool SetMaterial(int id, const std::string& materialPath, int slot) {
         uint8_t* data;
         int32_t num, max;
     };
-    const eng::Params meshes = eng::Call(eng::FindCdo("SKGMLEStatics"), "GetMeshComponentData", actor);
+    Obj statics = eng::FindCdo("SKGMLEStatics");
+    const eng::Params meshes = eng::Call(statics, "GetMeshComponentData", actor);
     size_t size = 0;
     const uint8_t* r = meshes.Return(&size);
     Array list{};
-    if (!r || size != sizeof list) return false;
-    std::memcpy(&list, r, sizeof list);
-    if (list.num < 1 || !list.data) return false;
-    uint8_t component[0x40];
-    std::memcpy(component, list.data, sizeof component);           // the first mesh (a primitive has one)
+    if (r && size == sizeof list) std::memcpy(&list, r, sizeof list);
+    uint8_t component[0x40] = {};
+    if (list.num >= 1 && list.data) {
+        std::memcpy(component, list.data, sizeof component);       // the first mesh (a primitive has one)
+    } else {
+        // no description from the game: the piece's preferred mesh, by hand
+        const uint64_t none = 0;                                    // FName None
+        Obj mesh = eng::Call(statics, "FindPreferredMeshComponent", actor, none).ReturnObj();
+        std::memcpy(component, &mesh, sizeof mesh);
+    }
+    Obj meshComponent = nullptr;
+    std::memcpy(&meshComponent, component, sizeof meshComponent);
+    if (!meshComponent) {
+        hostlog::Warn("editor: SetMaterial: the piece has no mesh to paint");
+        return false;
+    }
     struct Material {
         Obj object;
         int32_t index, pad;
@@ -785,7 +797,16 @@ bool SetMaterial(int id, const std::string& materialPath, int slot) {
     Array newPaths{reinterpret_cast<uint8_t*>(paths.data()), static_cast<int32_t>(paths.size()), static_cast<int32_t>(paths.size())};
     std::memcpy(component + 0x30, &newPaths, sizeof newPaths);
     eng::Params apply(eng::FunctionOn(handler, "Server_ApplyMaterial"));
-    return apply.Set("MaterialData", component, sizeof component) && eng::Invoke(handler, apply);
+    const bool applied = apply.Set("MaterialData", component, sizeof component) && eng::Invoke(handler, apply);
+    // checked: the mesh shows the material now, or it is set on the mesh directly (shown and saved, though not in
+    // the undo history)
+    if (eng::Call(meshComponent, "GetMaterial", int32_t{slot}).ReturnObj() == material) return true;
+    static int told = 0;
+    if (told++ < 3)
+        hostlog::Warn("editor: SetMaterial: Server_ApplyMaterial " + std::string(applied ? "ran" : "was refused") +
+                      " but the mesh didn't change (game description: " + std::to_string(list.num) +
+                      " mesh(es)); setting it on the mesh directly");
+    return eng::Call(meshComponent, "SetMaterial", int32_t{slot}, material).Invoked();
 }
 
 // Pieces placed the way the palette places one (the handler's SpawnActor, not pre-placed: recorded in the editor's
