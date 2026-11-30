@@ -514,13 +514,29 @@ Asked& AskedFor(Obj a) {
     asked.at = now;
     return asked;
 }
+// A move inside a plugin's undo step, recorded the way the editor records an edit: a snapshot of the piece before
+// (BeginPropertyEdit) and after (CommitPropertyEdit). Server_SetActorTransforms alone moves it but isn't undone
+// (measured: an undone "add floor" left the moved floors where they went).
+bool MoveRecorded(Obj a, const Vec3& at, const Rot& turn) {
+    Obj handler = Handler();
+    if (gStepDepth == 0 || !handler) return SetTransformThroughEditor(a, at, turn);
+    static eng::Params text = eng::MakeText("Move pieces");
+    size_t size = 0;
+    const uint8_t* description = text.Return(&size);
+    eng::Params begin(eng::FunctionOn(handler, "BeginPropertyEdit"));
+    const bool began = description && begin.Set("Target", &a, sizeof a) && begin.Set("Description", description, size) &&
+                       eng::Invoke(handler, begin);
+    const bool moved = SetTransformThroughEditor(a, at, turn);
+    if (began) eng::Call(handler, "CommitPropertyEdit", a);
+    return moved;
+}
 bool SetLocation(int id, const Vec3& location) {
     Obj a = Resolve(id);
     if (a && (gNetworked || gStepDepth > 0)) {
         Asked& asked = AskedFor(a);
         asked.location = location;
         asked.hasLocation = true;
-        return SetTransformThroughEditor(a, location, asked.hasRotation ? asked.rotation : eng::Call(a, "K2_GetActorRotation").ReturnAs<Rot>());
+        return MoveRecorded(a, location, asked.hasRotation ? asked.rotation : eng::Call(a, "K2_GetActorRotation").ReturnAs<Rot>());
     }
     return a && eng::Call(a, "K2_SetActorLocation", location, uint8_t{0}).Invoked();
 }
@@ -531,7 +547,7 @@ bool SetRotation(int id, const Rot& rotation) {
         Asked& asked = AskedFor(a);
         asked.rotation = rotation;
         asked.hasRotation = true;
-        return SetTransformThroughEditor(a, asked.hasLocation ? asked.location : eng::Call(a, "K2_GetActorLocation").ReturnAs<Vec3>(), rotation);
+        return MoveRecorded(a, asked.hasLocation ? asked.location : eng::Call(a, "K2_GetActorLocation").ReturnAs<Vec3>(), rotation);
     }
     return a && eng::Call(a, "K2_SetActorRotation", rotation, uint8_t{0}).Invoked();
 }
