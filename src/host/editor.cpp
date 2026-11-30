@@ -125,6 +125,7 @@ bool Near(const Vec3& a, const Vec3& b, double tolerance) {
 // the pieces come from SpawnActor's return value, watched below (SpawnHooked). Without that hook, new entries of
 // AllActors near the spawn point are taken, as before (this misses pieces the placing moved).
 std::vector<Obj> gSpawned;              // this frame's SpawnActor results, fresh pointers
+bool gPlacingForPlugin = false;         // PlacePieces' own SpawnActor calls: not palette placements
 void SpawnWatched();
 bool SpawnHookInstalled();
 
@@ -473,7 +474,7 @@ bool Rotation(int id, Rot* out) {
 bool gNetworked = false;
 void SetNetworked(bool on) { gNetworked = on; }
 bool Networked() { return gNetworked; }
-bool SetTransformThroughEditor(Obj actor, const Vec3& at, const Rot& turn) {
+bool SetTransformThroughEditor(Obj actor, const Vec3& at, const Rot& turn, const Vec3* withScale = nullptr) {
     Obj handler = Handler();
     if (!handler || !actor) return false;
     struct ItemTransform {                                          // FSKGMLEItemTransform (0x70 bytes): actor, transform at 0x10
@@ -482,7 +483,7 @@ bool SetTransformThroughEditor(Obj actor, const Vec3& at, const Rot& turn) {
         uint8_t transform[96];
     };
     static_assert(sizeof(ItemTransform) == 0x70, "FSKGMLEItemTransform is 0x70 bytes");
-    const Vec3 scale = eng::Call(actor, "GetActorScale3D").ReturnAs<Vec3>();
+    const Vec3 scale = withScale ? *withScale : eng::Call(actor, "GetActorScale3D").ReturnAs<Vec3>();
     ItemTransform item{};
     item.actor = actor;
     const eng::Params made = eng::Call(eng::FindCdo("KismetMathLibrary"), "MakeTransform", at, turn, scale);
@@ -683,6 +684,7 @@ TransformBytes MakeTransform(const Vec3& at, const Rot& turn, const Vec3& scale)
     return t;
 }
 
+
 Obj PieceClass(const std::string& path) {
     static std::map<std::string, eng::Weak> classes;
     if (Obj cached = eng::Get(classes[path])) return cached;
@@ -720,6 +722,111 @@ void MoveDrops() {
     }
 }
 }  // namespace
+
+// A piece's material, the way the Details panel sets it: the game's own description of the piece's meshes
+// (SKGMLEStatics GetMeshComponentData) with one slot's material swapped, handed to the handler's Server_ApplyMaterial
+// (recorded in the editor's history, so inside an undo step it is part of that step).
+//   SKGMLEMeshComponent (0x40): MeshComponent 0x00, MeshComponentTag 0x08, Materials 0x10 (SKGMLEMaterial: Material,
+//   MaterialIndex; 0x10 each), MeshAssetPath 0x20, MaterialAssetPaths 0x30.
+bool SetMaterial(int id, const std::string& materialPath, int slot) {
+    if (RefusedForJoiner("setting a material from a plugin")) return false;
+    Obj handler = Handler(), actor = Resolve(id);
+    if (!handler || !actor || slot < 0 || slot > 63) return false;
+    Obj material = cosmetics::LoadAsset(eng::Widen(materialPath));
+    if (!material) {
+        hostlog::Warn("editor: SetMaterial: no material " + materialPath);
+        return false;
+    }
+    struct Array {
+        uint8_t* data;
+        int32_t num, max;
+    };
+    const eng::Params meshes = eng::Call(eng::FindCdo("SKGMLEStatics"), "GetMeshComponentData", actor);
+    size_t size = 0;
+    const uint8_t* r = meshes.Return(&size);
+    Array list{};
+    if (!r || size != sizeof list) return false;
+    std::memcpy(&list, r, sizeof list);
+    if (list.num < 1 || !list.data) return false;
+    uint8_t component[0x40];
+    std::memcpy(component, list.data, sizeof component);           // the first mesh (a primitive has one)
+    struct Material {
+        Obj object;
+        int32_t index, pad;
+    };
+    static_assert(sizeof(Material) == 0x10, "SKGMLEMaterial is 0x10 bytes");
+    Array old{};
+    std::memcpy(&old, component + 0x10, sizeof old);
+    std::vector<Material> materials;
+    for (int32_t i = 0; old.data && i < old.num && i < 64; ++i) {
+        Material m{};
+        std::memcpy(&m, old.data + i * sizeof(Material), sizeof m);
+        materials.push_back(m);
+    }
+    bool found = false;
+    for (Material& m : materials)
+        if (m.index == slot) m.object = material, found = true;
+    if (!found) materials.push_back({material, slot, 0});
+    Array newMaterials{reinterpret_cast<uint8_t*>(materials.data()), static_cast<int32_t>(materials.size()),
+                       static_cast<int32_t>(materials.size())};
+    std::memcpy(component + 0x10, &newMaterials, sizeof newMaterials);
+    Array oldPaths{};
+    std::memcpy(&oldPaths, component + 0x30, sizeof oldPaths);
+    std::vector<std::wstring> texts;
+    for (int32_t i = 0; oldPaths.data && i < oldPaths.num && i < 64; ++i)
+        texts.push_back(eng::Widen(eng::ReadFString(oldPaths.data + i * sizeof(eng::FString))));
+    if (static_cast<int>(texts.size()) <= slot) texts.resize(static_cast<size_t>(slot) + 1);
+    texts[static_cast<size_t>(slot)] = eng::Widen(materialPath);
+    std::vector<eng::FString> paths;
+    for (const std::wstring& t : texts) {
+        const int32_t n = static_cast<int32_t>(t.size()) + 1;
+        paths.push_back({t.c_str(), n, n});
+    }
+    Array newPaths{reinterpret_cast<uint8_t*>(paths.data()), static_cast<int32_t>(paths.size()), static_cast<int32_t>(paths.size())};
+    std::memcpy(component + 0x30, &newPaths, sizeof newPaths);
+    eng::Params apply(eng::FunctionOn(handler, "Server_ApplyMaterial"));
+    return apply.Set("MaterialData", component, sizeof component) && eng::Invoke(handler, apply);
+}
+
+// Pieces placed the way the palette places one (the handler's SpawnActor, not pre-placed: recorded in the editor's
+// history), each at its whole transform, with a material when one is given. Unlike SpawnPieces this doesn't paste.
+std::vector<int> PlacePieces(const std::vector<Spawn>& pieces, const std::vector<std::string>& materials) {
+    std::vector<int> made;
+    if (RefusedForJoiner("placing pieces from a plugin")) return made;
+    Obj handler = Handler();
+    if (!handler) return made;
+    HoldRefreshes(true);
+    gPlacingForPlugin = true;
+    for (size_t k = 0; k < pieces.size(); ++k) {
+        Obj cls = PieceClass(pieces[k].classPath);
+        if (!cls) {
+            hostlog::Warn("editor: PlacePieces: no piece class " + pieces[k].classPath);
+            made.push_back(-1);
+            continue;
+        }
+        const TransformBytes t = MakeTransform(pieces[k].location, pieces[k].rotation, pieces[k].scale);
+        eng::Params spawn(eng::FunctionOn(handler, "SpawnActor"));
+        Obj actor = nullptr;
+        if (spawn.SetArg(0, cls) && spawn.SetArg(1, t.bytes, sizeof t.bytes) && spawn.SetArg(2, uint8_t{0}) &&
+            eng::Invoke(handler, spawn))
+            actor = spawn.ReturnObj();
+        if (!actor) {
+            made.push_back(-1);
+            continue;
+        }
+        // the spawn's own scale isn't trusted (a paste leaves 1, measured): the whole transform the gizmo's way
+        SetTransformThroughEditor(actor, pieces[k].location, pieces[k].rotation, &pieces[k].scale);
+        const int id = IdOf(actor);
+        gKnown.insert(id);                                          // not a placement from the palette
+        gFresh.erase(id);
+        made.push_back(id);
+    }
+    gPlacingForPlugin = false;
+    HoldRefreshes(false);
+    for (size_t k = 0; k < made.size() && k < materials.size(); ++k)
+        if (made[k] >= 0 && !materials[k].empty()) SetMaterial(made[k], materials[k], 0);
+    return made;
+}
 
 bool gJoiner = false;
 void SetJoiner(bool on) { gJoiner = on; }
@@ -1370,7 +1477,7 @@ void SpawnHooked(Obj context, uint8_t* frame, void* result) {
     gSpawnOriginal(context, frame, result);
     Obj spawned = nullptr;
     if (result) std::memcpy(&spawned, result, sizeof spawned);
-    if (spawned && gSpawned.size() < 64) gSpawned.push_back(spawned);
+    if (spawned && !gPlacingForPlugin && gSpawned.size() < 64) gSpawned.push_back(spawned);
 }
 
 bool SpawnHookInstalled() { return gSpawnOriginal != nullptr; }

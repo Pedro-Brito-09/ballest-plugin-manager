@@ -1927,6 +1927,23 @@ Editor::BeginUndoStep("Add floor");
 // ... spawn, delete and move pieces
 Editor::EndUndoStep();
 
+== Editor::PlacePieces
+Places pieces the way the editor's palette does (each recorded in the editor's undo history, so inside
+`Editor::BeginUndoStep` they are part of that step): one class path each, and for each nine numbers in `transforms`
+(x, y, z, pitch, yaw, roll, scale x, y, z). `materials`, when given, has a material path per piece ("" keeps the
+piece's own). Returns the new pieces' ids, -1 for one that couldn't be placed. Requires host 0.38.0.
+--
+array<string> classes = {"/Game/LevelEditor/PackageAssets/MultiplayerLevelEditor/ExampleObjects/BallestPieces/BP_Prim_Cube.BP_Prim_Cube_C"};
+array<double> transforms = {0, 0, 500, 0, 0, 0, 2, 2, 0.1};
+array<string> materials = {"/Game/Art/Materials/Masters/M_Glass.M_Glass"};
+array<int>@ made = Editor::PlacePieces(classes, transforms, materials);
+
+== Editor::SetMaterial
+Sets one material slot of a piece (slot 0 by default) the way the Details panel does, recorded in the editor's undo
+history. False if the piece or the material isn't found. Requires host 0.38.0.
+--
+Editor::SetMaterial(piece, "/Game/Art/Materials/Masters/M_Glass.M_Glass");
+
 == Editor::EndUndoStep
 Ends the step `Editor::BeginUndoStep` started. Requires host 0.38.0.
 --

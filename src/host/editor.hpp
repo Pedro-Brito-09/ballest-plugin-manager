@@ -52,9 +52,11 @@ struct Spawn {
 };
 // `remove`: pieces deleted in the same step of the history (ReplacePieces), before the new ones are made.
 std::vector<int> SpawnPieces(const std::vector<Spawn>& pieces, bool drop, const std::vector<int>& remove = {});
+std::vector<int> PlacePieces(const std::vector<Spawn>& pieces, const std::vector<std::string>& materials);
 // The editor's own undo and redo (its handler's, as Ctrl+Z and Ctrl+Y do); false outside the editor.
 bool Undo();
 bool BeginUndoStep(const std::string& description);
+bool SetMaterial(int id, const std::string& materialPath, int slot);
 void EndUndoStep();
 bool StepOpen();
 int HistoryMoves();

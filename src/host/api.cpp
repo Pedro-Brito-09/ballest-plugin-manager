@@ -615,6 +615,26 @@ bool EditorUndo() {
     plugins::GameWork work;             // the editor's own work, not the plugin's
     return editor::Undo();
 }
+CScriptArray* EditorPlacePieces(const CScriptArray* classes, const CScriptArray* transforms, const CScriptArray* materials) {
+    plugins::GameWork work;
+    std::vector<editor::Spawn> list;
+    for (asUINT k = 0; classes && transforms && k < classes->GetSize() && (k + 1) * 9 <= transforms->GetSize(); ++k) {
+        auto at = [&](asUINT i) { return *static_cast<const double*>(transforms->At(k * 9 + i)); };
+        editor::Spawn s;
+        s.classPath = *static_cast<const std::string*>(classes->At(k));
+        s.location = {at(0), at(1), at(2)};
+        s.rotation = {at(3), at(4), at(5)};
+        s.scale = {at(6), at(7), at(8)};
+        list.push_back(s);
+    }
+    std::vector<std::string> paints;
+    for (asUINT k = 0; materials && k < materials->GetSize(); ++k) paints.push_back(*static_cast<const std::string*>(materials->At(k)));
+    return IdArray(editor::PlacePieces(list, paints));
+}
+bool EditorSetMaterial(int id, const std::string& material, int slot) {
+    plugins::GameWork work;
+    return editor::SetMaterial(id, material, slot);
+}
 bool EditorBeginUndoStep(const std::string& description) {
     plugins::GameWork work;
     return editor::BeginUndoStep(description);
@@ -1179,6 +1199,10 @@ void RegisterEditor() {
     Global("int HistoryMoves()", asFUNCTION(editor::HistoryMoves));
     Global("bool BeginUndoStep(const string &in description = \"\")", asFUNCTION(EditorBeginUndoStep));
     Global("void EndUndoStep()", asFUNCTION(EditorEndUndoStep));
+    Global("array<int>@ PlacePieces(const array<string>@ classes, const array<double>@ transforms, "
+           "const array<string>@ materials = null)",
+           asFUNCTION(EditorPlacePieces));
+    Global("bool SetMaterial(int, const string &in, int slot = 0)", asFUNCTION(EditorSetMaterial));
     Global("array<int>@ SpawnPieces(const array<string>@ classes, const array<double>@ transforms, bool drop = false)",
            asFUNCTION(EditorSpawnPieces));
     Global("array<int>@ ReplacePieces(const array<int>@ remove, const array<string>@ classes, const array<double>@ transforms, "
