@@ -796,6 +796,14 @@ bool SetMaterial(int id, const std::string& materialPath, int slot) {
     }
     Array newPaths{reinterpret_cast<uint8_t*>(paths.data()), static_cast<int32_t>(paths.size()), static_cast<int32_t>(paths.size())};
     std::memcpy(component + 0x30, &newPaths, sizeof newPaths);
+    // A piece paints itself from a material category and colour (BP_BaseItem ActiveBallestMaterials /
+    // ActiveMaterialColors), over any material set on its mesh, unless that slot's category is none: as a prefab
+    // item with "paint": {"categories": [null], "colors": [1]}.
+    if (Obj setActive = eng::FunctionOn(actor, "SetActiveBallestMaterial")) {
+        eng::Params p(setActive);
+        Obj noCategory = nullptr;
+        if (p.SetArg(0, int32_t{slot}) && p.SetArg(1, uint8_t{1}) && p.SetArg(2, noCategory)) eng::Invoke(actor, p);
+    }
     eng::Params apply(eng::FunctionOn(handler, "Server_ApplyMaterial"));
     const bool applied = apply.Set("MaterialData", component, sizeof component) && eng::Invoke(handler, apply);
     // and the piece keeps it: its own material data (BP_BaseItem's "Map Editor Item Material", which it re-applies
