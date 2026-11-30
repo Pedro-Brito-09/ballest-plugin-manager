@@ -798,6 +798,18 @@ bool SetMaterial(int id, const std::string& materialPath, int slot) {
     std::memcpy(component + 0x30, &newPaths, sizeof newPaths);
     eng::Params apply(eng::FunctionOn(handler, "Server_ApplyMaterial"));
     const bool applied = apply.Set("MaterialData", component, sizeof component) && eng::Invoke(handler, apply);
+    // and the piece keeps it: its own material data (BP_BaseItem's "Map Editor Item Material", which it re-applies
+    // and which is saved), handed over the way loading a map does (OnMaterialLoaded: SKGMLEItemMaterialData, the
+    // actor then its meshes)
+    if (Obj loaded = eng::FunctionOn(actor, "OnMaterialLoaded")) {
+        struct {
+            Obj actor;
+            Array meshes;
+        } item{actor, {component, 1, 1}};
+        static_assert(sizeof item == 24, "SKGMLEItemMaterialData is 24 bytes");
+        eng::Params p(loaded);
+        if (p.SetArg(0, &item, sizeof item)) eng::Invoke(actor, p);
+    }
     // checked: the mesh shows the material now, or it is set on the mesh directly (shown and saved, though not in
     // the undo history)
     if (eng::Call(meshComponent, "GetMaterial", int32_t{slot}).ReturnObj() == material) return true;
