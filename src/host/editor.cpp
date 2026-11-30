@@ -728,9 +728,14 @@ void MoveDrops() {
 // (recorded in the editor's history, so inside an undo step it is part of that step).
 //   SKGMLEMeshComponent (0x40): MeshComponent 0x00, MeshComponentTag 0x08, Materials 0x10 (SKGMLEMaterial: Material,
 //   MaterialIndex; 0x10 each), MeshAssetPath 0x20, MaterialAssetPaths 0x30.
+bool SetMaterialOn(Obj actor, const std::string& materialPath, int slot);
 bool SetMaterial(int id, const std::string& materialPath, int slot) {
     if (RefusedForJoiner("setting a material from a plugin")) return false;
-    Obj handler = Handler(), actor = Resolve(id);
+    return SetMaterialOn(Resolve(id), materialPath, slot);
+}
+// (by the actor: pieces placed a moment ago aren't listed in the handler's AllActors yet, so Resolve misses them)
+bool SetMaterialOn(Obj actor, const std::string& materialPath, int slot) {
+    Obj handler = Handler();
     if (!handler || !actor || slot < 0 || slot > 63) return false;
     Obj material = cosmetics::LoadAsset(eng::Widen(materialPath));
     if (!material) {
@@ -833,6 +838,8 @@ bool SetMaterial(int id, const std::string& materialPath, int slot) {
 // history), each at its whole transform, with a material when one is given. Unlike SpawnPieces this doesn't paste.
 std::vector<int> PlacePieces(const std::vector<Spawn>& pieces, const std::vector<std::string>& materials) {
     std::vector<int> made;
+    std::vector<Obj> actors;
+    std::vector<std::string> paints;
     if (RefusedForJoiner("placing pieces from a plugin")) return made;
     Obj handler = Handler();
     if (!handler) return made;
@@ -861,11 +868,13 @@ std::vector<int> PlacePieces(const std::vector<Spawn>& pieces, const std::vector
         gKnown.insert(id);                                          // not a placement from the palette
         gFresh.erase(id);
         made.push_back(id);
+        actors.push_back(actor);
+        paints.push_back(k < materials.size() ? materials[k] : std::string());
     }
     gPlacingForPlugin = false;
     HoldRefreshes(false);
-    for (size_t k = 0; k < made.size() && k < materials.size(); ++k)
-        if (made[k] >= 0 && !materials[k].empty()) SetMaterial(made[k], materials[k], 0);
+    for (size_t k = 0; k < actors.size(); ++k)
+        if (!paints[k].empty() && eng::IsLive(actors[k])) SetMaterialOn(actors[k], paints[k], 0);
     return made;
 }
 
