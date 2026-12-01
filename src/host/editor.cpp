@@ -863,11 +863,19 @@ std::string SelectionGroupName() {
 // Names the selected group (RenameSelectionGroup; the editor refuses when the selection isn't one group).
 bool NameSelectionGroup(const std::string& name) {
     Obj handler = Handler();
-    if (!handler || name.empty() || !eng::Call(handler, "CanRenameSelectionGroup").ReturnBool()) return false;
+    if (!handler || name.empty()) return false;
+    const bool can = eng::Call(handler, "CanRenameSelectionGroup").ReturnBool();
     const std::wstring wide = eng::Widen(name);
     const eng::FString text{wide.c_str(), static_cast<int32_t>(wide.size()) + 1, static_cast<int32_t>(wide.size()) + 1};
     eng::Params rename(eng::FunctionOn(handler, "RenameSelectionGroup"));
-    return rename.Set("Name", &text, sizeof text) && eng::Invoke(handler, rename) && rename.ReturnBool();
+    const bool ran = rename.Set("Name", &text, sizeof text) && eng::Invoke(handler, rename);
+    const bool named = ran && rename.ReturnBool();
+    static int told = 0;
+    if (!named && told++ < 5)
+        hostlog::Warn("editor: naming the group '" + name + "' failed: CanRenameSelectionGroup " + (can ? "yes" : "no") +
+                      ", RenameSelectionGroup " + (ran ? "ran, refused" : "didn't run") + "; the selection's group is '" +
+                      SelectionGroupName() + "' (" + std::to_string(Selection().size()) + " selected)");
+    return named;
 }
 // Groups the selected pieces (the editor's Group button) and names the new group.
 bool GroupSelection(const std::string& name) {
@@ -875,8 +883,14 @@ bool GroupSelection(const std::string& name) {
     Obj handler = Handler();
     if (!handler || Selection().empty()) return false;
     HoldRefreshes(true);
+    const size_t before = Selection().size();
     const bool grouped = eng::Call(handler, "GroupSelection").Invoked();
     HoldRefreshes(false);
+    static int told = 0;
+    if (told++ < 3)
+        hostlog::Info("editor: GroupSelection " + std::string(grouped ? "ran" : "didn't run") + " on " + std::to_string(before) +
+                      " piece(s); now " + std::to_string(Selection().size()) + " selected, group name '" + SelectionGroupName() +
+                      "', can rename " + (eng::Call(handler, "CanRenameSelectionGroup").ReturnBool() ? "yes" : "no"));
     return grouped && (name.empty() || NameSelectionGroup(name));
 }
 
