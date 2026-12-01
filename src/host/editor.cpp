@@ -850,6 +850,18 @@ bool SetMaterialOn(Obj actor, const std::string& materialPath, int slot) {
     return eng::Call(meshComponent, "SetMaterial", int32_t{slot}, material).Invoked();
 }
 
+// The material a piece shows in a slot (its preferred mesh's), by the material's object name ("MI_Env_Red_Smooth"),
+// or "" if the piece or slot has none. Reading only: nothing is selected.
+std::string MaterialName(int id, int slot) {
+    Obj actor = Resolve(id);
+    if (!actor || slot < 0) return "";
+    const uint64_t none = 0;                                        // FName None: the preferred mesh
+    Obj mesh = eng::Call(eng::FindCdo("SKGMLEStatics"), "FindPreferredMeshComponent", actor, none).ReturnObj();
+    if (!mesh) return "";
+    Obj material = eng::Call(mesh, "GetMaterial", int32_t{slot}).ReturnObj();
+    return material ? eng::ObjName(material) : "";
+}
+
 // Groups, the editor's own (saved with the map: a name and its pieces). The game keeps them in native code with no
 // reflected way to list them, so they are reached through the selection, as the editor's group buttons do.
 // The selection's group name: "" when the selection is no named group.

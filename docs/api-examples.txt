@@ -1964,6 +1964,13 @@ string group = Editor::SelectionGroupName();
 if (group.findFirst("tower ") == 0)
     Log::Info("a tower piece: " + group);
 
+== Editor::GetMaterial
+The material a piece shows (slot 0 unless another is given), by its asset name, such as "MI_Env_Red_Smooth", or ""
+when there is none. Requires host 0.38.0.
+--
+if (Editor::GetMaterial(piece) == "M_Glass")
+    Log::Info("a glass piece");
+
 == Editor::EndUndoStep
 Ends the step `Editor::BeginUndoStep` started. Requires host 0.38.0.
 --

@@ -58,6 +58,7 @@ bool Undo();
 bool BeginUndoStep(const std::string& description);
 bool SetMaterial(int id, const std::string& materialPath, int slot);
 std::string SelectionGroupName();
+std::string MaterialName(int id, int slot);
 bool NameSelectionGroup(const std::string& name);
 bool GroupSelection(const std::string& name);
 void EndUndoStep();
