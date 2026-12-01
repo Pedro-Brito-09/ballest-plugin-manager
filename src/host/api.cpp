@@ -635,6 +635,18 @@ bool EditorSetMaterial(int id, const std::string& material, int slot) {
     plugins::GameWork work;
     return editor::SetMaterial(id, material, slot);
 }
+std::string EditorSelectionGroupName() {
+    plugins::GameWork work;
+    return editor::SelectionGroupName();
+}
+bool EditorNameSelectionGroup(const std::string& name) {
+    plugins::GameWork work;
+    return editor::NameSelectionGroup(name);
+}
+bool EditorGroupSelection(const std::string& name) {
+    plugins::GameWork work;
+    return editor::GroupSelection(name);
+}
 bool EditorBeginUndoStep(const std::string& description) {
     plugins::GameWork work;
     return editor::BeginUndoStep(description);
@@ -1203,6 +1215,9 @@ void RegisterEditor() {
            "const array<string>@ materials = null)",
            asFUNCTION(EditorPlacePieces));
     Global("bool SetMaterial(int, const string &in, int slot = 0)", asFUNCTION(EditorSetMaterial));
+    Global("bool GroupSelection(const string &in name = \"\")", asFUNCTION(EditorGroupSelection));
+    Global("bool NameSelectionGroup(const string &in)", asFUNCTION(EditorNameSelectionGroup));
+    Global("string SelectionGroupName()", asFUNCTION(EditorSelectionGroupName));
     Global("array<int>@ SpawnPieces(const array<string>@ classes, const array<double>@ transforms, bool drop = false)",
            asFUNCTION(EditorSpawnPieces));
     Global("array<int>@ ReplacePieces(const array<int>@ remove, const array<string>@ classes, const array<double>@ transforms, "

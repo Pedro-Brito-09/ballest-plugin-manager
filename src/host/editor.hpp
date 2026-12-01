@@ -57,6 +57,9 @@ std::vector<int> PlacePieces(const std::vector<Spawn>& pieces, const std::vector
 bool Undo();
 bool BeginUndoStep(const std::string& description);
 bool SetMaterial(int id, const std::string& materialPath, int slot);
+std::string SelectionGroupName();
+bool NameSelectionGroup(const std::string& name);
+bool GroupSelection(const std::string& name);
 void EndUndoStep();
 bool StepOpen();
 int HistoryMoves();

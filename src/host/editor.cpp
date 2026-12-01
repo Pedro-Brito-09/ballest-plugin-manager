@@ -850,6 +850,36 @@ bool SetMaterialOn(Obj actor, const std::string& materialPath, int slot) {
     return eng::Call(meshComponent, "SetMaterial", int32_t{slot}, material).Invoked();
 }
 
+// Groups, the editor's own (saved with the map: a name and its pieces). The game keeps them in native code with no
+// reflected way to list them, so they are reached through the selection, as the editor's group buttons do.
+// The selection's group name: "" when the selection is no named group.
+std::string SelectionGroupName() {
+    Obj handler = Handler();
+    if (!handler || Selection().empty()) return "";
+    const eng::Params r = eng::Call(handler, "GetSelectionGroupName");
+    const uint8_t* text = r.Return();
+    return text ? eng::ReadFString(text) : "";
+}
+// Names the selected group (RenameSelectionGroup; the editor refuses when the selection isn't one group).
+bool NameSelectionGroup(const std::string& name) {
+    Obj handler = Handler();
+    if (!handler || name.empty() || !eng::Call(handler, "CanRenameSelectionGroup").ReturnBool()) return false;
+    const std::wstring wide = eng::Widen(name);
+    const eng::FString text{wide.c_str(), static_cast<int32_t>(wide.size()) + 1, static_cast<int32_t>(wide.size()) + 1};
+    eng::Params rename(eng::FunctionOn(handler, "RenameSelectionGroup"));
+    return rename.Set("Name", &text, sizeof text) && eng::Invoke(handler, rename) && rename.ReturnBool();
+}
+// Groups the selected pieces (the editor's Group button) and names the new group.
+bool GroupSelection(const std::string& name) {
+    if (RefusedForJoiner("grouping from a plugin")) return false;
+    Obj handler = Handler();
+    if (!handler || Selection().empty()) return false;
+    HoldRefreshes(true);
+    const bool grouped = eng::Call(handler, "GroupSelection").Invoked();
+    HoldRefreshes(false);
+    return grouped && (name.empty() || NameSelectionGroup(name));
+}
+
 // Pieces placed the way the palette places one (the handler's SpawnActor, not pre-placed: recorded in the editor's
 // history), each at its whole transform, with a material when one is given. Unlike SpawnPieces this doesn't paste.
 std::vector<int> PlacePieces(const std::vector<Spawn>& pieces, const std::vector<std::string>& materials) {
