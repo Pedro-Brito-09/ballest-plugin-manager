@@ -896,7 +896,7 @@ bool GroupSelection(const std::string& name) {
 
 // Pieces placed the way the palette places one (the handler's SpawnActor, not pre-placed: recorded in the editor's
 // history), each at its whole transform, with a material when one is given. Unlike SpawnPieces this doesn't paste.
-std::vector<int> PlacePieces(const std::vector<Spawn>& pieces, const std::vector<std::string>& materials) {
+std::vector<int> PlacePieces(const std::vector<Spawn>& pieces, const std::vector<std::string>& materials, const std::string& group) {
     std::vector<int> made;
     std::vector<Obj> actors;
     std::vector<std::string> paints;
@@ -935,6 +935,21 @@ std::vector<int> PlacePieces(const std::vector<Spawn>& pieces, const std::vector
     HoldRefreshes(false);
     for (size_t k = 0; k < actors.size(); ++k)
         if (!paints[k].empty() && eng::IsLive(actors[k])) SetMaterialOn(actors[k], paints[k], 0);
+    // one of the editor's groups, when named: the new pieces grabbed by their actors (Select by id misses them, they
+    // aren't in AllActors yet), grouped and named, then let go
+    if (!group.empty() && !actors.empty()) {
+        HoldRefreshes(true);
+        eng::Call(handler, "Deselect");
+        bool append = false;
+        for (Obj a : actors)
+            if (eng::IsLive(a)) {
+                eng::Call(handler, "GrabWithNotifications", a, static_cast<uint8_t>(append), uint8_t{0});
+                append = true;
+            }
+        HoldRefreshes(false);
+        GroupSelection(group);
+        eng::Call(handler, "Deselect");
+    }
     return made;
 }
 

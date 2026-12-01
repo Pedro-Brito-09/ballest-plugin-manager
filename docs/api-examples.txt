@@ -1931,7 +1931,8 @@ Editor::EndUndoStep();
 Places pieces the way the editor's palette does (each recorded in the editor's undo history, so inside
 `Editor::BeginUndoStep` they are part of that step): one class path each, and for each nine numbers in `transforms`
 (x, y, z, pitch, yaw, roll, scale x, y, z). `materials`, when given, has a material path per piece ("" keeps the
-piece's own). Returns the new pieces' ids, -1 for one that couldn't be placed. Requires host 0.38.0.
+piece's own). With a `group` name, the new pieces become one of the editor's groups with that name. Returns the new
+pieces' ids, -1 for one that couldn't be placed. Requires host 0.38.0.
 --
 array<string> classes = {"/Game/LevelEditor/PackageAssets/MultiplayerLevelEditor/ExampleObjects/BallestPieces/BP_Prim_Cube.BP_Prim_Cube_C"};
 array<double> transforms = {0, 0, 500, 0, 0, 0, 2, 2, 0.1};

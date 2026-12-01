@@ -615,7 +615,8 @@ bool EditorUndo() {
     plugins::GameWork work;             // the editor's own work, not the plugin's
     return editor::Undo();
 }
-CScriptArray* EditorPlacePieces(const CScriptArray* classes, const CScriptArray* transforms, const CScriptArray* materials) {
+CScriptArray* EditorPlacePieces(const CScriptArray* classes, const CScriptArray* transforms, const CScriptArray* materials,
+                                const std::string& group) {
     plugins::GameWork work;
     std::vector<editor::Spawn> list;
     for (asUINT k = 0; classes && transforms && k < classes->GetSize() && (k + 1) * 9 <= transforms->GetSize(); ++k) {
@@ -629,7 +630,7 @@ CScriptArray* EditorPlacePieces(const CScriptArray* classes, const CScriptArray*
     }
     std::vector<std::string> paints;
     for (asUINT k = 0; materials && k < materials->GetSize(); ++k) paints.push_back(*static_cast<const std::string*>(materials->At(k)));
-    return IdArray(editor::PlacePieces(list, paints));
+    return IdArray(editor::PlacePieces(list, paints, group));
 }
 bool EditorSetMaterial(int id, const std::string& material, int slot) {
     plugins::GameWork work;
@@ -1212,7 +1213,7 @@ void RegisterEditor() {
     Global("bool BeginUndoStep(const string &in description = \"\")", asFUNCTION(EditorBeginUndoStep));
     Global("void EndUndoStep()", asFUNCTION(EditorEndUndoStep));
     Global("array<int>@ PlacePieces(const array<string>@ classes, const array<double>@ transforms, "
-           "const array<string>@ materials = null)",
+           "const array<string>@ materials = null, const string &in group = \"\")",
            asFUNCTION(EditorPlacePieces));
     Global("bool SetMaterial(int, const string &in, int slot = 0)", asFUNCTION(EditorSetMaterial));
     Global("bool GroupSelection(const string &in name = \"\")", asFUNCTION(EditorGroupSelection));
